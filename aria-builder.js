@@ -3,10 +3,11 @@ const SCALES = [[0,2,4,5,7,9,11],[0,2,3,5,7,8,10]];
 const ROOTS = [55,57,58,60,62,63];
 const RECENT_PIECES = [];
 
-let ctx = null, master = null, analyser = null, running = false, decoded = false;
+let ctx = null, master = null, analyser = null, revWetNode = null, echoWetNode = null, running = false, decoded = false;
 let pieceTimer = null, lastRoot = 60, curSec = 0;
 const buffers = {};
 const activeNodes = new Set();
+const instGains = { oboe:1, flute:1, harp:1, horn:1, cello:1, celloPizz:1, contrabass:1 };
 
 const gainSlider = document.getElementById('gainSlider');
 const gainValEl = document.getElementById('gainVal');
@@ -258,7 +259,7 @@ async function initAudio(){
     limiter.threshold.value = -1.5; limiter.ratio.value = 20;
     analyser = ctx.createAnalyser(); analyser.fftSize = 256;
 
-    const con = ctx.createConvolver(), wet = ctx.createGain();
+    const con = ctx.createConvolver(), wet = ctx.createGain(); revWetNode = wet;
     wet.gain.value = 0.34;
     const len = ctx.sampleRate * 2.8, ir = ctx.createBuffer(2, len, ctx.sampleRate);
     for(let ch=0; ch<2; ch++){
@@ -270,7 +271,7 @@ async function initAudio(){
     const echo = ctx.createDelay(1.0); echo.delayTime.value = 0.38;
     const echoLp = ctx.createBiquadFilter(); echoLp.type = 'lowpass'; echoLp.frequency.value = 1200;
     const echoFb = ctx.createGain(); echoFb.gain.value = 0.30;
-    const echoWet = ctx.createGain(); echoWet.gain.value = 0.28;
+    const echoWet = ctx.createGain(); echoWetNode = echoWet; echoWet.gain.value = 0.28;
     master.connect(echo); echo.connect(echoLp); echoLp.connect(echoWet); echoWet.connect(comp);
     echoLp.connect(echoFb); echoFb.connect(echo);
     const subClean = ctx.createBiquadFilter(); subClean.type = 'highpass'; subClean.frequency.value = 42;
@@ -327,13 +328,14 @@ function playSample(inst, midi, when, dur, gainVal, panVal){
     const steps = Math.max(4, Math.floor(safeDur / 0.24));
     for(let s = 0; s < steps; s++){
       const st = t0 + (s / steps) * (safeDur - 0.2);
-      const swell = (s % 2 === 0) ? gainVal * 1.15 : gainVal * 0.55;
+      const swell = (s % 2 === 0) ? finalG * 1.15 : finalG * 0.55;
       env.gain.linearRampToValueAtTime(swell, st + 0.12);
     }
     env.gain.exponentialRampToValueAtTime(0.0001, t0 + safeDur + 0.18);
   } else {
-    env.gain.linearRampToValueAtTime(gainVal, t0 + (inst === 'harp' || inst === 'celloPizz' ? 0.02 : 0.18));
-    env.gain.setValueAtTime(gainVal * 0.85, t0 + safeDur - 0.35);
+    const finalG = gainVal * (instGains[inst] ?? 1);
+  env.gain.linearRampToValueAtTime(finalG, t0 + (inst === 'harp' || inst === 'celloPizz' ? 0.02 : 0.18));
+    env.gain.setValueAtTime(finalG * 0.85, t0 + safeDur - 0.35);
     env.gain.exponentialRampToValueAtTime(0.0001, t0 + safeDur + 0.15);
   }
 
@@ -462,3 +464,12 @@ function toggle(){
   }
 }
 playBtn.addEventListener('click', toggle);
+
+document.querySelectorAll('[data-inst]').forEach(el => {
+  el.addEventListener('input', () => { instGains[el.dataset.inst] = Number(el.value) / 100; });
+});
+
+const revSl = document.getElementById('reverbSlider');
+if(revSl) revSl.addEventListener('input', () => { if(ctx && revWetNode) revWetNode.gain.setTargetAtTime(Number(revSl.value)/100, ctx.currentTime, 0.05); });
+const echoSl = document.getElementById('echoSlider');
+if(echoSl) echoSl.addEventListener('input', () => { if(ctx && echoWetNode) echoWetNode.gain.setTargetAtTime(Number(echoSl.value)/100, ctx.currentTime, 0.05); });

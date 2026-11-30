@@ -8,6 +8,7 @@ let pieceTimer = null, lastRoot = 60, curSec = 0;
 const buffers = {};
 const activeNodes = new Set();
 const instGains = { oboe:1, flute:1, harp:1, horn:1, cello:1, celloPizz:1, contrabass:1 };
+const instBuses = {};
 
 const gainSlider = document.getElementById('gainSlider');
 const gainValEl = document.getElementById('gainVal');
@@ -252,6 +253,7 @@ async function initAudio(){
     const AC = window.AudioContext || window.webkitAudioContext;
     ctx = new AC();
     master = ctx.createGain();
+    for(const k of Object.keys(instGains)){ const b = ctx.createGain(); b.gain.value = instGains[k]; b.connect(master); instBuses[k] = b; }
     master.gain.value = Number(gainSlider.value) / 100;
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -18; comp.ratio.value = 2.4; comp.knee.value = 12;
@@ -342,7 +344,7 @@ function playSample(inst, midi, when, dur, gainVal, panVal){
   const pan = ctx.createStereoPanner();
   pan.pan.setValueAtTime(panVal, t0);
 
-  src.connect(tone); tone.connect(env); env.connect(pan); pan.connect(master);
+  src.connect(tone); tone.connect(env); env.connect(pan); pan.connect(instBuses[inst] || master);
   src.start(t0); src.stop(t0 + safeDur + 0.45);
   activeNodes.add(src);
   src.onended = () => activeNodes.delete(src);
@@ -466,7 +468,7 @@ function toggle(){
 playBtn.addEventListener('click', toggle);
 
 document.querySelectorAll('[data-inst]').forEach(el => {
-  el.addEventListener('input', () => { instGains[el.dataset.inst] = Number(el.value) / 100; });
+  el.addEventListener('input', () => { const v = Number(el.value) / 100; instGains[el.dataset.inst] = v; if(ctx && instBuses[el.dataset.inst]) instBuses[el.dataset.inst].gain.setTargetAtTime(v, ctx.currentTime, 0.04); });
 });
 
 const revSl = document.getElementById('reverbSlider');

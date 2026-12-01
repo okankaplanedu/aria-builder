@@ -7,7 +7,7 @@ let ctx = null, master = null, analyser = null, revWetNode = null, echoWetNode =
 let pieceTimer = null, lastRoot = 60, curSec = 0;
 const buffers = {};
 const activeNodes = new Set();
-const instGains = { oboe:1, flute:1, harp:1, horn:1, cello:1, celloPizz:1, contrabass:1 };
+// [Lesson 1.5] TODO: Define instGains for all 7 instruments
 const instBuses = {};
 
 const gainSlider = document.getElementById('gainSlider');
@@ -186,7 +186,7 @@ function animateGL(now){
   requestAnimationFrame(animateGL);
   if(!renderer) return;
   const t = now * 0.001;
-  const secEnergy = [0.65, 0.9, 1.15, 1.45, 0.75, 0.45][curSec] || 1.0;
+  // [Lesson 5.4] TODO: Declare secEnergy at top of animateGL()
 
   if(typeof asteroids !== 'undefined') asteroids.forEach(a => {
     a.a += a.spd * 0.004 * secEnergy;
@@ -240,6 +240,7 @@ function namedMidi(s){
   const pc = {C:0,D:2,E:4,F:5,G:7,A:9,B:11}[m[1]] + (m[2]==='b'?-1:m[2]==='#'?1:0);
   return (Number(m[3]) + 1) * 12 + pc;
 }
+// [Lesson 2.1] TODO: Paste namedMidi() & decodeData()
 function decodeData(s){
   const text = atob(s.substring(s.indexOf(',') + 1));
   const arr = new Uint8Array(text.length);
@@ -251,14 +252,14 @@ async function initAudio(){
   if(ctx){ await ctx.resume(); if(decoded) return; }
   else {
     const AC = window.AudioContext || window.webkitAudioContext;
-    ctx = new AC();
+    // [Lesson 2.2] TODO: Initialize AudioContext & master Gain
     master = ctx.createGain();
     for(const k of Object.keys(instGains)){ const b = ctx.createGain(); b.gain.value = instGains[k]; b.connect(master); instBuses[k] = b; }
     master.gain.value = Number(gainSlider.value) / 100;
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -18; comp.ratio.value = 2.4; comp.knee.value = 12;
     const limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -1.5; limiter.ratio.value = 20;
+    // [Lesson 4.3] TODO: Set anti-crackle limiter threshold & ratio
     analyser = ctx.createAnalyser(); analyser.fftSize = 256;
 
     const con = ctx.createConvolver(), wet = ctx.createGain(); revWetNode = wet;
@@ -270,13 +271,13 @@ async function initAudio(){
     }
     con.buffer = ir;
 
-    const echo = ctx.createDelay(1.0); echo.delayTime.value = 0.38;
+    // [Lesson 4.2] TODO: Create 0.38s echo delay
     const echoLp = ctx.createBiquadFilter(); echoLp.type = 'lowpass'; echoLp.frequency.value = 1200;
     const echoFb = ctx.createGain(); echoFb.gain.value = 0.30;
     const echoWet = ctx.createGain(); echoWetNode = echoWet; echoWet.gain.value = 0.28;
     master.connect(echo); echo.connect(echoLp); echoLp.connect(echoWet); echoWet.connect(comp);
     echoLp.connect(echoFb); echoFb.connect(echo);
-    const subClean = ctx.createBiquadFilter(); subClean.type = 'highpass'; subClean.frequency.value = 42;
+    // [Lesson 4.1] TODO: Create 42 Hz subClean highpass filter
     master.connect(subClean); subClean.connect(comp);
     master.connect(con); con.connect(wet); wet.connect(comp);
     comp.connect(limiter); limiter.connect(analyser); analyser.connect(ctx.destination);
@@ -306,7 +307,7 @@ function nearestSample(inst, midi){
 
 function playSample(inst, midi, when, dur, gainVal, panVal){
   if(!ctx || !running || !Number.isFinite(midi) || !Number.isFinite(dur) || gainVal <= 0) return;
-  const smp = nearestSample(inst, midi);
+  // [Lesson 2.3] TODO: Find nearestSample(inst, midi)
   if(!smp) return;
   const t0 = Math.max(ctx.currentTime + 0.02, when);
   const src = ctx.createBufferSource();
@@ -325,6 +326,7 @@ function playSample(inst, midi, when, dur, gainVal, panVal){
   }
 
   const env = ctx.createGain();
+  const finalG = gainVal * (instGains[inst] ?? 1);
   env.gain.setValueAtTime(0.0001, t0);
   if(inst === 'cello'){
     const steps = Math.max(4, Math.floor(safeDur / 0.24));
@@ -335,8 +337,7 @@ function playSample(inst, midi, when, dur, gainVal, panVal){
     }
     env.gain.exponentialRampToValueAtTime(0.0001, t0 + safeDur + 0.18);
   } else {
-    const finalG = gainVal * (instGains[inst] ?? 1);
-  env.gain.linearRampToValueAtTime(finalG, t0 + (inst === 'harp' || inst === 'celloPizz' ? 0.02 : 0.18));
+    env.gain.linearRampToValueAtTime(finalG, t0 + (inst === 'harp' || inst === 'celloPizz' ? 0.02 : 0.18));
     env.gain.setValueAtTime(finalG * 0.85, t0 + safeDur - 0.35);
     env.gain.exponentialRampToValueAtTime(0.0001, t0 + safeDur + 0.15);
   }
@@ -363,7 +364,7 @@ function scheduleAriaPiece(){
   let scaleIdx = Math.floor(Math.random() * SCALES.length);
   let root = ROOTS[Math.floor(Math.random() * ROOTS.length)];
   for(let tries = 0; tries < 10; tries++){
-    if(!RECENT_PIECES.some(rp => rp.root === root && rp.scaleIdx === scaleIdx)) break;
+    // [Lesson 3.1] TODO: Check RECENT_PIECES uniqueness
     root = ROOTS[Math.floor(Math.random() * ROOTS.length)];
     scaleIdx = Math.floor(Math.random() * SCALES.length);
   }
@@ -391,7 +392,7 @@ function scheduleAriaPiece(){
     const barRit = (bar >= 44) ? (1 - (bar - 44) * 0.03) : 1.0;
     const beatSec = 60 / (baseBpm * secTempoMul * barRit);
     const deg = prog[bar % prog.length];
-    const modShift = (sec === 2) ? 7 : (sec === 4 ? 5 : 0);
+    // [Lesson 3.3] TODO: Set Circle-of-Fifths modShift
     const curRoot = root + modShift;
     const chordRoot = curRoot + scale[deg % scale.length];
     const dyn = [0.65,0.85,0.80,0.95,0.80,0.55][sec] * (bar >= 40 ? Math.max(0.2, 1 - (bar - 40) / 9) : 1);
@@ -424,7 +425,7 @@ function scheduleAriaPiece(){
         const stepDur = beatSec * (0.55 + Math.random() * 0.35);
         playSample(lead, n, curTime + mOff, Math.max(0.85, stepDur * 1.6), (0.28 + Math.random() * 0.06) * dyn, -0.05);
         const canonInst = (lead === 'oboe') ? 'horn' : 'flute';
-        const harmDeg = (st + 2) % scale.length;
+        // [Lesson 3.4] TODO: Compute diatonic harmDeg canon
         let cn2 = curRoot + (canonInst === 'horn' ? -12 : 0) + scale[(deg + harmDeg) % scale.length];
         while(cn2 < 42) cn2 += 12; while(cn2 > 72) cn2 -= 12;
         playSample(canonInst, cn2, curTime + mOff + beatSec * 1.5, Math.max(0.85, stepDur * 1.7), 0.16 * dyn, 0.28);
